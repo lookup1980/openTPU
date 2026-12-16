@@ -52,6 +52,12 @@ for p in sorted(Path(".").glob("*.json")):
 
 两个 `test_serve35x2` 用例在发出 SIGINT 后等了 60 秒。原 pytest 后台进程的 `/proc/<pid>/status` 中 `SigIgn` 为 `0000000001001006`，包含 SIGINT。该组由非交互 shell 用 `&` 启动，子进程继承了忽略信号的设置。单独用 `env --default-signal=INT,QUIT python -m pytest -v 'tests/test_serve35x2.py::test_serve35x2_stops_the_server_then_both_bringups[2]' tests/test_serve35x2.py::test_serve35x2_keeps_an_enclosing_otpu_lock` 前台复测，两项在 6.04 秒内通过。分组入口若发现 SIGINT 被忽略，先恢复 Python 的正常处理，不修改服务或测试超时。
 
+## 双板主机脚本的链接器
+
+存储和互连组首跑 376 通过、1 失败。[`test_two_boards_host_script_smoke`](../../tests/test_coll_x2.py#L236-L267) 把 MAKEFLAGS 设成 `OPT_FAST=-O0 OPT_SLOW=-O0` 控制内存，覆盖了从环境传入的链接选项。四切片双板模型编译成功，但 g++ 在 `-fuse-ld=mold` 下找不到链接器。此时还未执行 RTL。
+
+在 `build/study/mold` 解包 Ubuntu 的 mold 2.40.4、libmimalloc3 和 libtbb12，按[环境脚本](env.sh)补 PATH 和 LD_LIBRARY_PATH，先以 g++ 链接空程序验证，再运行 `python -m pytest --runslow -v --junitxml=build/study/retry-x2.xml tests/test_coll_x2.py::test_two_boards_host_script_smoke`。原用例 343.55 秒通过，保留双编译进程、关闭优化、四个不同源的 gather 检查。
+
 ## 变异脚本与当前源码不同步
 
 DDR 原版在第 23 号变异构建时中断。检查 43 个 DDR 和 58 个 HBM 变异的所有替换位置，发现 7 个变异已不能唯一匹配。保留了“必须恰好匹配一次”的检查，只更新在临时副本上注入错误的位置。

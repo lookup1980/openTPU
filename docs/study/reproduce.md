@@ -42,12 +42,15 @@ chmod +x build/study/yosys build/study/vl/bin/yosys-config
 ```
 
 - 宿主机最初没有 Verilator。Ubuntu 包 5.032-1 通过浮点对照，却在 `otpu_mxu.sv:2457` 把数组 `mk` 和函数混淆。切换到 5.054 后，同一 RTL 成功构建。保留原设计。
-- 容器中的 Make 模板要求 ccache 和 mold。直接复制后先报 `ccache: not found`，再报 `collect2: fatal error: cannot find ld`。执行行含 `-fuse-ld=mold`。[env.sh](env.sh) 清空默认 OBJCACHE 和 CFG_LDFLAGS_VERILATED，使用系统链接器。后续部分组启用了本地 ccache，缓存只影响编译时间。可选步骤如下。
+- 容器中的 Make 模板要求 ccache 和 mold。直接复制后先报 `ccache: not found`，再报 `collect2: fatal error: cannot find ld`。执行行含 `-fuse-ld=mold`。[env.sh](env.sh) 清空默认 OBJCACHE 和 CFG_LDFLAGS_VERILATED，通常使用系统链接器。但双板主机脚本用例会重设 MAKEFLAGS，使用这个容器的工具副本时还要提供 mold。后续部分组启用了本地 ccache，缓存只影响编译时间。
 - 容器与宿主机不共享 `/tmp`。回归脚本为 audit 组把 TMPDIR 设到共享仓库内，保证生成的 SV 和脚本两边都能读到。
 
 ```bash
 (
   cd build/study
+  apt-get download mold libmimalloc3 libtbb12
+  for d in mold_*.deb libmimalloc3_*.deb libtbb12_*.deb; do dpkg-deb -x "$d" mold; done
+  # ccache 可选
   apt-get download ccache libfmt10 libhiredis1.1.0
   for d in ccache*.deb libfmt10*.deb libhiredis*.deb; do dpkg-deb -x "$d" cache; done
 )

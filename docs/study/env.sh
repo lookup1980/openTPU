@@ -4,8 +4,12 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OTPU_BUILD_JOB
 export BEND_NO_TELEMETRY=1 HF_HUB_DISABLE_TELEMETRY=1
 if [[ -d build/study/vl/bin ]]; then
     export PATH="$PWD/build/study/vl/bin:$PATH" VERILATOR_ROOT="$PWD/build/study/vl/share/verilator"
-    # The IIC build defaults to mold and ccache. Both are optional on the host.
+    # Use the system linker by default. One x2 test overrides MAKEFLAGS.
     export OBJCACHE="" MAKEFLAGS="CFG_LDFLAGS_VERILATED="
+fi
+if [[ -x build/study/mold/usr/bin/ld.mold ]]; then
+    export PATH="$PWD/build/study/mold/usr/bin:$PATH"
+    export LD_LIBRARY_PATH="$PWD/build/study/mold/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 fi
 if [[ -x build/study/cache/usr/bin/ccache ]]; then
     export LD_LIBRARY_PATH="$PWD/build/study/cache/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
