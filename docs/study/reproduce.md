@@ -79,6 +79,7 @@ verilator --version
 python -m pytest -q tests/test_isa.py tests/test_fp.py::test_rtl_fp_bit_exact 'tests/test_rtl.py::test_mlp_rtl[1]'
 PYTHONPATH=.:tests python docs/study/mlp_trace.py
 python docs/study/regress.py --list
+python -m pytest --collect-only -q --runslow --deselect=tests/test_bcuwg_build.py::test_wg_clk133_constants_survive_synthesis > build/study/collect.log
 ```
 
 [Bend 2 复现说明](bend.md)包含编译成 C 的第二套模拟器及 Lean 复核。完成其工具准备后按下列分组运行。第一次执行较慢，`opentpu/rtlsim.py` 会按 RTL 内容、参数、版本与仿真选项缓存构建。不要同时运行同名组。可把不同组放在多个终端，留意 `-j 0` 的编译器本身会占用多核。本机第一批 audit、real、core 使用默认量化进程数，后续组设为 3。以下按串行写，便于中断时按组恢复。
@@ -93,6 +94,12 @@ python docs/study/regress.py fp ram board llm stream
 ```
 
 [分组脚本](regress.py)对照 `tests/test_*.py` 检查分组无重复、无遗漏。每组执行 `--runslow`，只显式去掉 `tests/test_bcuwg_build.py::test_wg_clk133_constants_survive_synthesis`。每组的 `.log`、`.xml`、`.rc` 写入 `build/study/`，同名重跑会覆盖，先备份需要对照的结果。原始 Bend 运行直接使用 pytest，见其单独说明。查看日志末尾的跳过原因，退出码 0 仍可能有跳过。中断后仅重跑没有完整 XML 的组。复测个案可把日志中的 `tests/文件.py::函数[参数]` 用单引号包住传给 `python -m pytest --runslow -v`。
+
+### 按用例核账
+
+运行 `python docs/study/regress.py --summary`。它将 `collect.log` 中的前端清单与各组 JUnit 报告逐项对应，按组列出通过、失败、错误、跳过和缺失，再列失败节点、跳过原因。组未写完 XML 时，全组暂计为缺失，实时进展看同名日志。存在缺失、失败、错误或节点归属不一致时返回非零。只在同一份源码、环境和输入的测试批次内比较，不要混用旧 XML。
+
+单独复测时为 pytest 指定新的 `--junitxml` 路径，将复测 XML 依次追加到 `--summary` 后。只接受原报告中存在的节点，打印状态变化后再按最后一次结果计数。不会自动纳入冒烟或其他历史运行。例如本机核对复位和信号修复时执行了 `python docs/study/regress.py --summary build/study/reset-fixed.xml build/study/signals.xml`。
 
 ## 4. pytest 外的独立仿真
 

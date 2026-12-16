@@ -26,6 +26,9 @@ if not files or sorted(sum(groups.values(), [])) != sorted(files):
 
 out = Path("build/study")
 exclude = "tests/test_bcuwg_build.py::test_wg_clk133_constants_survive_synthesis"
+if sys.argv[1:2] == ["--summary"]:
+    from results import summarize
+    sys.exit(summarize(out, groups, sys.argv[2:]))
 if sys.argv[1:] == ["--list"]:
     for name, paths in groups.items():
         print(name, *paths)
