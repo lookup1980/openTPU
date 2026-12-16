@@ -17,6 +17,7 @@ counts = Counter(ins.op for ins in program)
 for op in ("LD", "QACT", "MM", "VOP", "ST", "HALT"):
     print(op, counts[getattr(isa, op)])
 print("MM ACC", sum(bool(i.flags & isa.F_ACC) for i in program if i.op == isa.MM))
+print("first QACT", next(i for i in program if i.op == isa.QACT))
 pc, mm = next((pc, i) for pc, i in enumerate(program) if i.op == isa.MM)
 print("first MM", pc, mm)
 result = run(compiled, images, "isa")

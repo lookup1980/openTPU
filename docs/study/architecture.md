@@ -106,7 +106,7 @@ out = h + y
 | `N=256, M=1, KB=8` | 256 行权重，1 行激活，归约方向每行 8 个 128 元素块 |
 | `rs=1024, srs=12` | 单行权重 1024 字节。每行的尺度区含 fp32 主尺度 4 字节和 8 个偏移字节，见 [scale_bytes](../../opentpu/quant.py#L292) |
 | `k0=0, ab, ors=256` | 从尺度行第 0 块开始，ACT 起始块 `ab` 由分配器决定。新分配的单行输出步长为 256 字 |
-| `WF=0, PAIR=0, ACC=0` | int8，按常规行布局读取，直接写结果。小 M 时编译器可能生成 `QACT DUP`，只有满足格式和对齐约束的 4 位 MM 才用 PAIR |
+| `WF=0, PAIR=0, ACC=0` | int8，按常规行布局读取，直接写结果。本例首条 `QACT` 的 flags 为 14，含列缩放、行缩放和 DUP，ACT 第 0、1 行各写 8 块。此处 int8 MM 只用第 0 行。只有满足格式和对齐约束的 4 位 MM 才用 PAIR |
 
 沿第 `n` 个输出回溯，第 `k` 块来自 `sa + 1024n + 128k`，主尺度位于 `ssa + 12n`，该块的偏移位于 `ssa + 12n + 4 + k`。MXU 同时读 ACT 第 0 行、第 `ab+k` 块。8 块归约后，结果写到 TMEM 的 `out+n`。因此，本段有 256 KiB 的净权重、3 KiB 的尺度记录、1 KiB 的 fp32 输出。这些是逻辑数据量，实际通道流量还取决于访存粒度和重复读取。
 
@@ -183,7 +183,7 @@ flowchart LR
 - `_scores` 分块计算 QKᵀ，条件允许时用 `MM RMAX` 一起写出行最大值。若掩码在乘法后处理，可能需要单独归约。
 - `_finish` 在 VPU 上更新跨块最大值、指数及归一化分母，再把包含 V 尺度的概率块送去量化。MXU 读取转置布局的 V，借助 `ACC + ASCALE` 先按新旧最大值之差修正原累加值，再加本块贡献。这样片上只需保留当前分块及跨块状态。上下文变长仍会增加读取 KV 的总量。
 
-**循环状态。** [Gated DeltaNet](../../opentpu/kernels/deltanet.py#L61) 的单头计算可以通过 [`DSTEP`](../../opentpu/compiler.py#L2519) 完成。DMA 从 DRAM 逐段读状态矩阵，[流引擎](../../rtl/vpu/otpu_se_tail.sv) 对旧行做点积、生成更新系数、更新该行，再对新行做点积。矩阵回到 DRAM，较小的行输出回到 TMEM。`STREAM` 通过描述符选择运算。m4 复用 VPU 资源，BCU1525 的 WG 目标通过 [`SE_R=2` 的独立引擎](../../rtl/top/otpu_slice.sv#L661) 同时处理两个行组。部分变体还允许状态在外存用 16 位表示，计算时扩展到 fp32，写回时再次舍入。
+**循环状态。** [Gated DeltaNet](../../opentpu/kernels/deltanet.py#L61) 的 TMEM 实现用 RDOT 和 OUTER。[Qwen3.5 的单头路径](../../opentpu/llm/qwen35.py#L2781)还可通过 [`DSTEP`](../../opentpu/compiler.py#L2519) 完成。DMA 从 DRAM 逐段读状态矩阵，[流引擎](../../rtl/vpu/otpu_se_tail.sv) 对旧行做点积、生成更新系数、更新该行，再对新行做点积。矩阵回到 DRAM，较小的行输出回到 TMEM。`STREAM` 通过描述符选择运算。m4 复用 VPU 资源，BCU1525 的 WG 目标通过 [`SE_R=2` 的独立引擎](../../rtl/top/otpu_slice.sv#L661) 同时处理两个行组。部分变体还允许状态在外存用 16 位表示，计算时扩展到 fp32，写回时再次舍入。
 
 **跨切片。** 回到前面的 MLP，若改为两个切片按权重行均分，每片拥有 1024 行 gate/up 和 512 行 down。各自先算本片的门控结果，再用 [GATHER](../../rtl/top/otpu_coll.sv) 把每片当前段的结果按片号拼接到每片 TMEM。每片由此获得本段所需的全部输入，独立算完自己的 512 个输出，最后加对应的残差并写回，不需要再对输出求和。各片必须按一致顺序到达集合指令，源和目的区不得重叠。双卡还要经过[跨卡集合通信](../x2.md)，因此切片翻倍不保证速度翻倍。
 
@@ -193,7 +193,7 @@ flowchart LR
 |---|---|---|
 | 数学上应算什么 | [reference.mlp](../../opentpu/reference.py#L14)、[内核对照](../../tests/test_kernels.py#L56) | 可对比高精度计算与量化结果的误差 |
 | 程序如何生成 | [语言接口](../../opentpu/language.py)、[编译器](../../opentpu/compiler.py)、[compile_kernel](../../opentpu/runtime.py#L217)、[指令编码](../../opentpu/isa.py#L90) | 可追踪每片的地址、分段、指令和镜像。模型部署另有镜像与驻留程序路径 |
-| 结果应是哪一串比特 | [Machine](../../opentpu/isasim.py#L1304)、[fp32](../../opentpu/fp32.py) | 规定指令结果和舍入，包括最近偶数舍入和次正规数清零。ISA 模拟器忽略等待项，单独运行不能证明调度无冲突 |
+| 结果应是哪一串比特 | [Machine](../../opentpu/isasim.py#L1304)、[fp32](../../opentpu/fp32.py) | 规定指令结果和舍入，包括最近偶数舍入和次正规数清零。ISA 默认忽略等待项。[OTPU_WAITS_CHECK=1](../../opentpu/isasim.py#L1351) 可额外检查走到的路径，单独运行仍不能证明所有调度都无冲突 |
 | Bend 与手写 C 做什么 | [Bend 切片](../../bend/sim.bend)、[多切片机器](../../bend/machine.bend)、[host.c](../../bend/host.c)、[srv.c](../../bend/srv.c) | Bend 实现另一套 ISA 模拟，C 连接文件、管道和数组缓冲。[BendMachine](../../opentpu/bend_sim.py#L158) 拒绝每片超过 4 GiB 的配置，不能外推到表中全部目标 |
 | C++ 在哪里 | [rtlsim 的源文件和参数](../../opentpu/rtlsim.py#L23)、[build](../../opentpu/rtlsim.py#L90)、[tb_top.sv](../../sim/verilator/tb_top.sv) | 该提交未跟踪手写 C++ 计算模型。Verilator 通过 `--binary` 从 SystemVerilog 生成并编译 C++ 仿真程序，时序行为应回溯 RTL 与测试平台 |
 | 另一批 C 文件为何在存储目录 | [校准程序入口](../../tools/litedram/selfcal_fw/main.c)、[校准逻辑](../../tools/litedram/selfcal_fw/cal.c)、[主机封装](../../tools/litedram/selfcal_fw/host.c) | 面向 LiteDRAM 校准 CPU 及固件等价性检查，与 MLP 计算分开 |
