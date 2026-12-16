@@ -47,3 +47,17 @@ for p in sorted(Path(".").glob("*.json")):
 [存储通道测试](../../tools/memch_test.py)在临时副本里把 `n_wdone` 改成命令和数据刚进入核心侧就计为完成，早于控制器确认。Verilator 5.054 上 `shared`、`shared21`、`shared22` 和 `default` 均未检出。原 RTL 的 86 个功能场景和 15 个性能场景均通过。
 
 沿用共享流量 `+psh=40 +psp=40`，增加 `+seed=1`。原 RTL 通过，错误副本报告 `ERROR xdma: shared/split read byte 0: 00, expected 57`。将同一输入同时加入正常场景和第 8 号变异，不改被测 RTL 和判定规则。重跑 `MEMCH_PAR=2 python -u tools/memch_test.py func perf mut=8`，87 个功能、15 个性能场景通过，变异 8 显示 `MUTATION CAUGHT`，退出码 0。初次与复测日志分别为 `build/study/memch.log`、`memch-fixed.log`。更换 Verilator 时另设 `MEMCH_OUT`，该脚本的缓存键没有版本信息。
+
+## 前台信号模拟
+
+两个 `test_serve35x2` 用例在发出 SIGINT 后等了 60 秒。原 pytest 后台进程的 `/proc/<pid>/status` 中 `SigIgn` 为 `0000000001001006`，包含 SIGINT。该组由非交互 shell 用 `&` 启动，子进程继承了忽略信号的设置。单独用 `env --default-signal=INT,QUIT python -m pytest -v 'tests/test_serve35x2.py::test_serve35x2_stops_the_server_then_both_bringups[2]' tests/test_serve35x2.py::test_serve35x2_keeps_an_enclosing_otpu_lock` 前台复测，两项在 6.04 秒内通过。分组入口若发现 SIGINT 被忽略，先恢复 Python 的正常处理，不修改服务或测试超时。
+
+## 变异脚本与当前源码不同步
+
+DDR 原版在第 23 号变异构建时中断。检查 43 个 DDR 和 58 个 HBM 变异的所有替换位置，发现 7 个变异已不能唯一匹配。保留了“必须恰好匹配一次”的检查，只更新在临时副本上注入错误的位置。
+
+- DDR 23 的旧式子同时出现在 `wrdy` 和扇出副本 `we_c` 中。限定为 `wrdy <= !wrst && ...`，只让注册的 ready 忽略本拍写入。
+- DDR 40、41 的旧指针 `wp_n/rp_n` 已移除。改为在当前 RO 分支中用更新前的指针覆盖对应的 wr 或 rv，分别模拟误收和误发。
+- HBM 0–3 的原比较和计数器增加了 `i_nh`、`p_nh` 条件。保留这些条件，只按原意破坏对应的读写冲突判断或计数累加。
+
+两套脚本的 `all` 都是先执行正常功能和性能，再执行变异。可用 `python tools/memch_test.py mut=$(seq -s, 23 42)` 和 `python tools/exp/hbmch_test.py mut` 单独补跑后半段。修改脚本后重新启动解释器，已在运行的进程仍使用载入时的匹配串。

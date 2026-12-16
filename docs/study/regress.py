@@ -1,6 +1,7 @@
 """Run disjoint pytest groups from the repository root. See reproduce.md for setup."""
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 
@@ -32,6 +33,10 @@ if sys.argv[1:] == ["--list"]:
 if not files or not sys.argv[1:] or set(sys.argv[1:]) - groups.keys():
     sys.exit("Run from repository root. Select groups from --list.")
 out.mkdir(exist_ok=True, parents=True)
+# A shell can pass SIG_IGN to a background job. Restore normal delivery
+# for the original foreground-wrapper tests, which signal their own group.
+if signal.getsignal(signal.SIGINT) == signal.SIG_IGN:
+    signal.signal(signal.SIGINT, signal.default_int_handler)
 failed = False
 for label in sys.argv[1:]:
     log, xml, status = (out / f"{label}.{ext}" for ext in ("log", "xml", "rc"))
