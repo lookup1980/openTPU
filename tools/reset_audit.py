@@ -361,6 +361,17 @@ def registers(path: Path, top: str = "otpu_xrst_top") -> dict:
             if b not in name or key < name[b][1]:
                 name[b] = (n, key)
                 top[b] = i == len(nn["bits"]) - 1      # the word's top bit (a struct's v)
+    # A TMEM write address can share Q bits with its shorter combinational
+    # bank-address alias g_w1.pa. Slang lists wi_addr[p][l] as the driver
+    # but emits a single packed wi_addr net. Resolve only proven aliases in
+    # the same instance, without changing the classification of other nets.
+    for n, nn in m["netnames"].items():
+        if not n.endswith(".wi_addr") or not any(d.startswith(n + "[") for d in rnames):
+            continue
+        alias = n.removesuffix("wi_addr") + "g_w1.pa"
+        for b in nn["bits"]:
+            if b in name and name[b][0] == alias:
+                name[b] = (n, name[b][1])
     regs: dict = {}
     for cn, c in m["cells"].items():
         if c["type"] not in FF:
