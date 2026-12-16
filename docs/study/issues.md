@@ -41,3 +41,9 @@ for p in sorted(Path(".").glob("*.json")):
 - [工具、链接器、检查点下载和临时目录](reproduce.md)。
 - [Bend 的三个新增向量函数与默认配置不匹配](bend.md)。保留原始失败，单独验证支持的指令和拒绝路径。
 - 原机没有配置 Git 提交身份。提交时单次指定 Codex 身份，没有修改全局 Git 配置。
+
+## DDR 变异 8 漏检
+
+[存储通道测试](../../tools/memch_test.py)在临时副本里把 `n_wdone` 改成命令和数据刚进入核心侧就计为完成，早于控制器确认。Verilator 5.054 上 `shared`、`shared21`、`shared22` 和 `default` 均未检出。原 RTL 的 86 个功能场景和 15 个性能场景均通过。
+
+沿用共享流量 `+psh=40 +psp=40`，增加 `+seed=1`。原 RTL 通过，错误副本报告 `ERROR xdma: shared/split read byte 0: 00, expected 57`。将同一输入同时加入正常场景和第 8 号变异，不改被测 RTL 和判定规则。重跑 `MEMCH_PAR=2 python -u tools/memch_test.py func perf mut=8`，87 个功能、15 个性能场景通过，变异 8 显示 `MUTATION CAUGHT`，退出码 0。初次与复测日志分别为 `build/study/memch.log`、`memch-fixed.log`。更换 Verilator 时另设 `MEMCH_OUT`，该脚本的缓存键没有版本信息。

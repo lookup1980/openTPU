@@ -59,6 +59,9 @@ SCEN = {
     # the same at other seeds: whether one seed's traffic catches a mutation can depend on the
     # simulator's random numbers (mutation 8 is caught at the default seed by Verilator 5.047, not
     # by 5.046; at these seeds by both)
+    # Verilator 5.054 misses mutation 8 with the default, 21 and 22,
+    # but seed 1 exposes the early write acknowledgement on a shared read.
+    "shared1": ["+psh=40", "+psp=40", "+seed=1"],
     "shared21": ["+psh=40", "+psp=40", "+seed=21"],
     "shared22": ["+psh=40", "+psp=40", "+seed=22"],
     "long": ["+ntx=3000"],
@@ -130,7 +133,7 @@ for i in range(10, 30):
 FBASE = ["+ntx=3000", "+tmax=100000000"]
 FUNC = [("ldn", s) for s in ["default", "seed2", "seed3", "seed4", "xreset", "areset", "resets",
                              "lateresets", "xresetlat", "aresetlat", "xresetrep", "aresetrep", "resetsrep", "aresetshort", "xresetshort", "xresetshortsh", "mstall70", "nogaps", "partial", "rawpart", "ctlstall", "fastcore",
-                             "slowcore", "shared", "long", "seqrd", "seqwr", "seqmix", "pubstall",
+                             "slowcore", "shared", "shared1", "long", "seqrd", "seqwr", "seqmix", "pubstall",
                              "doublebeat", "skew", "skewsh", "skeww"]]
 FUNC += [("ldn", f"s{i}") for i in range(10, 30)]
 FUNC += [("cred", s) for s in ["default", "credstress"]]
@@ -192,7 +195,7 @@ MUT = [
        "    if (a_crst) begin n_wdone <= '0; mu_c <= '0; mu_d <= '0; end\n"
        "    else begin mu_c <= mu_c + 16'(aq_wv && n_cwe); mu_d <= mu_d + 16'(ad_wv); "
        "n_wdone <= (mu_c < mu_d) ? mu_c : mu_d; end")],
-     ["shared", "shared21", "shared22", "default"]),
+     ["shared", "shared21", "shared22", "default", "shared1"]),
     # the core issues reads no faster than it drains them, so a 64-beat FIFO does not fill without
     # credits in any traffic here (ARD 16 does, above); the slot check still sees it: a read holds
     # its slot from its issue (a_pend), and more than 64 are then outstanding
