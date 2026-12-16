@@ -22,9 +22,12 @@
 
 | 入口 | 观察结果 | 本地证据（位于 build/study） |
 |---|---|---|
+| [DDR 通道](../../tools/memch_test.py) | 修正后从头运行 all，87 个功能场景和 15 个性能场景均通过，脚本退出 0。43 个变异检出 42 个，1 个为已知漏检 | `memch-all.log`、`memch-all.rc` |
 | [HBM 通道](../../tools/exp/hbmch_test.py) | 修正后从头运行 all，401 个功能场景和 25 个性能场景均通过，脚本退出 0。58 个变异检出 56 个，2 个为原脚本明确允许的已知漏检 | `hbmch-fixed.log`、`hbmch-fixed.rc` |
 | [VPU 倍频实验](../../rtl/exp/vpu_pump/run_tb.sh) | 15,068 个有效周期，三种实现逐位一致，延迟分别为 4、7、6 个有效核心周期 | `vpu.log` |
 | [TMEM 倍频实验](../../rtl/exp/tmem_pump/run_tb.sh) | 11 个配置各 200,000 周期，每一项 TB_RESULT PASS 且 0 mismatches | `tmem.log` |
 | [打包 MXU 倍频实验](../../rtl/exp/pump_us/run_vl.sh) | LINT OK。n1、n1w8、n1i4、n1h、n1b、n1hb、n2、n8 共 8 份 TB_RESULT PASS | `pump-lint.log`、`pump.log` |
+
+DDR 的漏检发生在取消复位保持断言后。XDMA 不等输出寄存器里的命令完成就解除保持，写响应可提前一拍，测试端此时已发完数据，观察不到差异。另一个容易误读的结果是最后的变异 42。它故意在写响应路由 FIFO 已满时仍接受写地址，两个场景都在 testbench 内报 `TIMEOUT acc done 11 xdma done 0`，说明仿真检出了停滞。进程没有触发宿主机的 3,600 秒超时。
 
 HBM 两个已知漏检分别是核心复位时仍向核心交付本应丢弃的返回读数据，以及 RHB 模式下在保持期就开始传送低半拍。它们是验证覆盖边界，不能把脚本成功解释成所有变异都被抓到。性能检查是在 RTL 存储模型中按流量门槛判断。
