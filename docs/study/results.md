@@ -1,0 +1,30 @@
+# 本地前端验证结果
+
+研究基线为 `d84db557`。全部数字来自本机运行。以下分清项目原始用例、修复后的复测和单独的研究例子。同一个 pytest 节点重跑不增加分母。运行指令和环境见[复现指南](reproduce.md)，问题与解决办法见[排查记录](issues.md)。
+
+## 真实权重的板级 RTL 路径
+
+[原始慢测](../../tests/test_models_on_board_rtl.py) **10/10 通过**。按模型取实际 prompt，前缀在 Python ISA 上执行，再将相同状态交给 RTL，对最后一个输入 token 各执行一步。先将 logits 视作 uint32 逐位比较，再比较每片 DRAM 的 `[0, image.nbytes)`。测试用 1 GiB 模拟 DRAM、FP4 层权重、int8 输出头，打开 PAIR、AXI 适配和程序引导装载。未接实板。
+
+| 检查点 | 输入长度 | 检查路径 | MCOLS=2 | MCOLS=4 |
+|---|---:|---|---|---|
+| Qwen3-0.6B | 10 | 普通解码 | 通过 | 通过 |
+| LFM2.5-230M | 10 | 普通解码 | 通过 | 通过 |
+| LFM2.5-230M | 10 | 驻留程序 | 通过 | 通过 |
+| Qwen3.5-0.8B | 5 | DSTEP 关闭 | 通过 | 通过 |
+| Qwen3.5-0.8B | 5 | DSTEP 打开 | 通过 | 通过 |
+
+这些用例说明指定配置在该步的结果和状态一致，不能推出整段提示词都在 RTL 上运行过，或推断实板速度。逐项证据在 `build/study/real.log`，可用 `python -m pytest --runslow -v tests/test_models_on_board_rtl.py` 单独复现。
+
+## 独立检查
+
+这些脚本在 pytest 之外统计。变异是临时加入的错误，预期测试应能发现。将故意产生的 FAIL、ABORT 或仿真超时计为检出时，须确认它出现在变异段。
+
+| 入口 | 观察结果 | 本地证据（位于 build/study） |
+|---|---|---|
+| [HBM 通道](../../tools/exp/hbmch_test.py) | 修正后从头运行 all，401 个功能场景和 25 个性能场景均通过，脚本退出 0。58 个变异检出 56 个，2 个为原脚本明确允许的已知漏检 | `hbmch-fixed.log`、`hbmch-fixed.rc` |
+| [VPU 倍频实验](../../rtl/exp/vpu_pump/run_tb.sh) | 15,068 个有效周期，三种实现逐位一致，延迟分别为 4、7、6 个有效核心周期 | `vpu.log` |
+| [TMEM 倍频实验](../../rtl/exp/tmem_pump/run_tb.sh) | 11 个配置各 200,000 周期，每一项 TB_RESULT PASS 且 0 mismatches | `tmem.log` |
+| [打包 MXU 倍频实验](../../rtl/exp/pump_us/run_vl.sh) | LINT OK。n1、n1w8、n1i4、n1h、n1b、n1hb、n2、n8 共 8 份 TB_RESULT PASS | `pump-lint.log`、`pump.log` |
+
+HBM 两个已知漏检分别是核心复位时仍向核心交付本应丢弃的返回读数据，以及 RHB 模式下在保持期就开始传送低半拍。它们是验证覆盖边界，不能把脚本成功解释成所有变异都被抓到。性能检查是在 RTL 存储模型中按流量门槛判断。
