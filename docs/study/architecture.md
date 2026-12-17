@@ -100,6 +100,8 @@ out = h + y
 
 ### 放大第一条 gate MM
 
+[架构 Review 02](architecture-review-02.md)用这条指令做了逐周期仿真，记录第一块权重、48 位整数累加结果和 TMEM 实际写入时刻。
+
 [`language.dot`](../../opentpu/language.py#L150) 经 [`Builder.dot`](../../opentpu/compiler.py#L2622) 生成 [`isa.mm`](../../opentpu/isa.py#L502)。在这个例子中，矩阵形状是 `[1,1024] × [256,1024]ᵀ → [1,256]`。对照 [ISA 字段表](../isa.md#mm) 读 [`Slice._mm`](../../opentpu/isasim.py#L749) 时注意，Python 的 `ins.w[0]` 对应文档的 `w1`，操作码和寄存器字段在 `w0`。
 
 | 字段 | 本例中的含义 |
