@@ -10,14 +10,24 @@
 |---|---:|---:|---:|---:|---|
 | audit | 37 | 37 | 0 | 0 | 复位审计修复后复测整个文件 |
 | core | 307 | 305 | 0 | 2 | PAIR 的矩阵尺寸不适用，64 GiB 配置中不存在 DRAM 之外的地址 |
+| real | 44 | 44 | 0 | 0 | 三个真实检查点和双卡接口、RTL、错误恢复 |
 | bend | 18 | 17 | 1 | 0 | [VOP 扩展能力和诊断不匹配](bend.md) |
 | ram | 377 | 377 | 0 | 0 | DIMM、片上 RAM、技术库仿真模型及互连，补齐 mold 后复测双板脚本 |
 | fp | 333 | 333 | 0 | 0 | 浮点、量化、DMA、向量操作、流式计算与指令缓存 |
+| llm | 483 | 479 | 0 | 4 | 3 项没有可共享的键头，1 项没有关闭 RoPE 的层 |
+| stream | 715 | 683 | 0 | 32 | 自动解码测试限制代表组合，其他模型 20 项、单模型检查 8 项、分段程序 4 项 |
 | soft0 | 322 | 322 | 0 | 0 | 恢复 SIGINT 传递后复测两项 |
+| soft1 | 720 | 714 | 0 | 6 | LFM2 逐 token 处理提示词 4 项，小型 Gemma 4 无状态快照 2 项 |
 | soft2 | 401 | 400 | 0 | 1 | DDR 自测单独复测，macOS 专用脚本在 Linux 上跳过 |
 | soft3 | 561 | 561 | 0 | 0 | 含模型配置、预填充、服务批处理和状态恢复 |
 
 在本机查看原始结果用 `python docs/study/regress.py --summary`。合并复测用 `python docs/study/regress.py --summary build/study/{reset-fixed,signals,retry-x2,retry-ddr}.xml`。各组的 XML 保留首跑记录。
+
+## C 模型的范围
+
+项目的整机功能参考是 [Python ISA 模拟器](../../opentpu/isasim.py)。仓库没有另附手写的整机 C 参考模型。本次运行了 [Bend 生成 C 并由 Clang 编译的模拟器](bend.md)，其原生接口在 [host.c](../../bend/host.c) 和 [srv.c](../../bend/srv.c)。它和 Python 参考模型的差分结果见上表 bend 组。
+
+仓库另有 [LiteDRAM 自校准 C 固件](../../tools/litedram/selfcal_fw/)，[对应的 27 项测试](../../tests/test_selfcal.py)全部通过，计入 soft2。该路径在宿主机编译固件，通过 ctypes 将 CSR 访问接到模拟 PHY，和 Python 校准算法比对寄存器写入顺序、值与结果。它只覆盖校准子系统。
 
 ## 真实权重的板级 RTL 路径
 
@@ -32,6 +42,12 @@
 | Qwen3.5-0.8B | 5 | DSTEP 打开 | 通过 | 通过 |
 
 这些用例说明指定配置在该步的结果和状态一致，不能推出整段提示词都在 RTL 上运行过，或推断实板速度。逐项证据在 `build/study/real.log`，可用 `python -m pytest --runslow -v tests/test_models_on_board_rtl.py` 单独复现。
+
+### 双卡四切片
+
+- [Qwen3-0.6B 全层 RTL](../../tests/test_cards.py#L262-L306)通过。两张模拟卡各有两个切片，使用 `bcu1525-x2:st16`、每片 1 GiB、BHW 关闭、int8 权重、驻留程序。依次输入 `[151644, 872, 198]`，逐步对照四切片 ISA 的 logits 位模式、argmax、指令数和集合通信序号增量。再由设备生成 3 个 token，对比输出序列、指令数和通信增量。另一个 [ISA 双卡传输用例](../../tests/test_cards.py#L580-L623)用 10 个输入、生成 6 个 token，走的是 IsaCards。
+- [四行批处理](../../tests/test_batch35.py#L386-L408)使用小模型，st16 和 wmx 两种 RTL 均通过。把四行起始位置设为 254、510、766 和 10，执行五步，中途两次只选部分槽位。逐行与单序列 ISA 贪心结果比较，同时检查位置与程序复用。这两项属于 soft1。
+- 在[环境](reproduce.md)下以 `python -m pytest --runslow -v -s tests/test_cards.py::test_cards_rtl_qwen3_0_6b tests/test_batch35.py::test_four_rows_over_slots_on_x2_rtl` 重跑。需已设置 `OTPU_X2_QWEN3`。本次三项分别用时 14,407.52、17,946.61 和 13,485.72 秒，含构建、并发等待和仿真。不能用这些时间推算硬件吞吐量。
 
 ## 独立检查
 

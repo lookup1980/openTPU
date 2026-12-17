@@ -72,6 +72,10 @@ DDR 原版在第 23 号变异构建时中断。检查 43 个 DDR 和 58 个 HBM 
 
 在多组并发回归中，[原用例](../../tests/test_ddrcal.py#L143-L146)启动的 `ld_host.py selftest` 超过 120 秒，见 `soft2.log`。单独运行 `python -m pytest -v --tb=short --runslow --junitxml=build/study/retry-ddr.xml tests/test_ddrcal.py::test_ld_host_selftest`，55.08 秒通过。未改阈值。并发争用与这个现象相符，但没有做受控实验确认因果。重跑时优先单独运行这一项。
 
+## 通过用例中的警告
+
+主机和服务测试保留了 pytest 的警告。[写线程退出测试](../../tests/test_serve_store.py#L386-L400)主动在队列读取时抛出 SystemExit，pytest 报线程异常。[锁持有进程被杀测试](../../tests/test_host_runs.py#L415)在清理文件对象时出现 BrokenPipeError，锁丢失断言通过。另有 OpenAI 客户端和 torchvision 图像接口弃用提示。没有屏蔽警告或调整用例判定，细节见 `soft0.log`、`soft1.log` 和 `soft3.log`。
+
 ## macOS 专用的工作树传送测试
 
 [原用例](../../tests/test_remote_test.py#L22)限定 Darwin，Linux 上按原条件保留跳过。补充检查使用 Ubuntu 的 bsdtar 3.8.5，直接调用用例函数，沿用它创建的临时工作树、本地 ssh 和 flock 替身。结果为 `Linux bsdtar smoke PASS`，覆盖未提交编辑、已删除文件清理与缓存保留。没有连接远程主机，此结果不能代替 macOS 实测。
