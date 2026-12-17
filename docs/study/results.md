@@ -2,6 +2,23 @@
 
 研究基线为 `d84db557`。全部数字来自本机运行。以下分清项目原始用例、修复后的复测和单独的研究例子。同一个 pytest 节点重跑不增加分母。运行指令和环境见[复现指南](reproduce.md)，问题与解决办法见[排查记录](issues.md)。
 
+## pytest 已完成的分组
+
+下表按 [分组清单](regress.py)合并复测。组别由文件划分，`soft` 组也包含板级和 RTL 验证。未完成的组暂不计入。
+
+| 组 | 入选 | 通过 | 失败 | 跳过 | 备注 |
+|---|---:|---:|---:|---:|---|
+| audit | 37 | 37 | 0 | 0 | 复位审计修复后复测整个文件 |
+| core | 307 | 305 | 0 | 2 | PAIR 的矩阵尺寸不适用，64 GiB 配置中不存在 DRAM 之外的地址 |
+| bend | 18 | 17 | 1 | 0 | [VOP 扩展能力和诊断不匹配](bend.md) |
+| ram | 377 | 377 | 0 | 0 | DIMM、片上 RAM、技术库仿真模型及互连，补齐 mold 后复测双板脚本 |
+| fp | 333 | 333 | 0 | 0 | 浮点、量化、DMA、向量操作、流式计算与指令缓存 |
+| soft0 | 322 | 322 | 0 | 0 | 恢复 SIGINT 传递后复测两项 |
+| soft2 | 401 | 400 | 0 | 1 | DDR 自测单独复测，macOS 专用脚本在 Linux 上跳过 |
+| soft3 | 561 | 561 | 0 | 0 | 含模型配置、预填充、服务批处理和状态恢复 |
+
+在本机查看原始结果用 `python docs/study/regress.py --summary`。合并复测用 `python docs/study/regress.py --summary build/study/{reset-fixed,signals,retry-x2,retry-ddr}.xml`。各组的 XML 保留首跑记录。
+
 ## 真实权重的板级 RTL 路径
 
 [原始慢测](../../tests/test_models_on_board_rtl.py) **10/10 通过**。按模型取实际 prompt，前缀在 Python ISA 上执行，再将相同状态交给 RTL，对最后一个输入 token 各执行一步。先将 logits 视作 uint32 逐位比较，再比较每片 DRAM 的 `[0, image.nbytes)`。测试用 1 GiB 模拟 DRAM、FP4 层权重、int8 输出头，打开 PAIR、AXI 适配和程序引导装载。未接实板。

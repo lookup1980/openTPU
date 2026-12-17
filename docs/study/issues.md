@@ -67,3 +67,29 @@ DDR 原版在第 23 号变异构建时中断。检查 43 个 DDR 和 58 个 HBM 
 - HBM 0–3 的原比较和计数器增加了 `i_nh`、`p_nh` 条件。保留这些条件，只按原意破坏对应的读写冲突判断或计数累加。
 
 两套脚本的 `all` 都是先执行正常功能和性能，再执行变异。可用 `python tools/memch_test.py mut=$(seq -s, 23 42)` 和 `python tools/exp/hbmch_test.py mut` 单独补跑后半段。修改脚本后重新启动解释器，已在运行的进程仍使用载入时的匹配串。
+
+## DDR 主机校准自测超时
+
+在多组并发回归中，[原用例](../../tests/test_ddrcal.py#L143-L146)启动的 `ld_host.py selftest` 超过 120 秒，见 `soft2.log`。单独运行 `python -m pytest -v --tb=short --runslow --junitxml=build/study/retry-ddr.xml tests/test_ddrcal.py::test_ld_host_selftest`，55.08 秒通过。未改阈值。并发争用与这个现象相符，但没有做受控实验确认因果。重跑时优先单独运行这一项。
+
+## macOS 专用的工作树传送测试
+
+[原用例](../../tests/test_remote_test.py#L22)限定 Darwin，Linux 上按原条件保留跳过。补充检查使用 Ubuntu 的 bsdtar 3.8.5，直接调用用例函数，沿用它创建的临时工作树、本地 ssh 和 flock 替身。结果为 `Linux bsdtar smoke PASS`，覆盖未提交编辑、已删除文件清理与缓存保留。没有连接远程主机，此结果不能代替 macOS 实测。
+
+```bash
+source docs/study/env.sh
+(
+  cd build/study
+  apt-get download libarchive-tools
+  dpkg-deb -x libarchive-tools_*.deb archive
+  ln -s bsdtar archive/usr/bin/tar
+)
+PATH="$PWD/build/study/archive/usr/bin:$PATH" PYTHONPATH=.:tests python - <<'PY'
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from test_remote_test import test_ships_its_own_tree_and_drops_what_it_no_longer_tracks
+with TemporaryDirectory() as tmp:
+    test_ships_its_own_tree_and_drops_what_it_no_longer_tracks(Path(tmp))
+print("Linux bsdtar smoke PASS")
+PY
+```
