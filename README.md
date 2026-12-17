@@ -19,6 +19,8 @@ simulator, a kernel language and its compiler, and the host software that drives
 card. If you want to understand how an AI accelerator works, from a matmul in Python down to
 the wires, this is a good place to start.
 
+[中文研究笔记](docs/study/README.md)涵盖产品架构、AI 辅助开发方法、模型与 RTL 验证结果和复现步骤。
+
 ## Results
 
 The design runs ten modern models with their real weights on an Inspur YPCB-00338 card

@@ -2,26 +2,45 @@
 
 研究基线为 `d84db557`。全部数字来自本机运行。以下分清项目原始用例、修复后的复测和单独的研究例子。同一个 pytest 节点重跑不增加分母。运行指令和环境见[复现指南](reproduce.md)，问题与解决办法见[排查记录](issues.md)。
 
-## pytest 已完成的分组
+## pytest 结果
 
-下表按 [分组清单](regress.py)合并复测。组别由文件划分，`soft` 组也包含板级和 RTL 验证。未完成的组暂不计入。
+共收集 4,739 项，按范围排除 1 项实际执行综合的测试。13 组首轮有 4,686 项通过、6 项失败。修复复位审计后重跑整个文件，另对信号处理、mold 链接和 DDR 超时做针对性复测，5 项由失败转为通过。其余没有重复计数。下表按[分组清单](regress.py)合并复测。组别按文件划分，`soft` 组也包含板级和 RTL 验证。
 
-| 组 | 入选 | 通过 | 失败 | 跳过 | 备注 |
-|---|---:|---:|---:|---:|---|
-| audit | 37 | 37 | 0 | 0 | 复位审计修复后复测整个文件 |
-| core | 307 | 305 | 0 | 2 | PAIR 的矩阵尺寸不适用，64 GiB 配置中不存在 DRAM 之外的地址 |
-| real | 44 | 44 | 0 | 0 | 三个真实检查点和双卡接口、RTL、错误恢复 |
-| bend | 18 | 17 | 1 | 0 | [VOP 扩展能力和诊断不匹配](bend.md) |
-| ram | 377 | 377 | 0 | 0 | DIMM、片上 RAM、技术库仿真模型及互连，补齐 mold 后复测双板脚本 |
-| fp | 333 | 333 | 0 | 0 | 浮点、量化、DMA、向量操作、流式计算与指令缓存 |
-| llm | 483 | 479 | 0 | 4 | 3 项没有可共享的键头，1 项没有关闭 RoPE 的层 |
-| stream | 715 | 683 | 0 | 32 | 自动解码测试限制代表组合，其他模型 20 项、单模型检查 8 项、分段程序 4 项 |
-| soft0 | 322 | 322 | 0 | 0 | 恢复 SIGINT 传递后复测两项 |
-| soft1 | 720 | 714 | 0 | 6 | LFM2 逐 token 处理提示词 4 项，小型 Gemma 4 无状态快照 2 项 |
-| soft2 | 401 | 400 | 0 | 1 | DDR 自测单独复测，macOS 专用脚本在 Linux 上跳过 |
-| soft3 | 561 | 561 | 0 | 0 | 含模型配置、预填充、服务批处理和状态恢复 |
+| 组 | 入选 | 通过 | 失败 | 预期失败 | 跳过 | 备注 |
+|---|---:|---:|---:|---:|---:|---|
+| audit | 37 | 37 | 0 | 0 | 0 | 复位审计修复后复测整个文件 |
+| core | 307 | 305 | 0 | 0 | 2 | PAIR 的矩阵尺寸不适用，64 GiB 配置中不存在 DRAM 之外的地址 |
+| real | 44 | 44 | 0 | 0 | 0 | 三个真实检查点和双卡接口、RTL、错误恢复 |
+| bend | 18 | 17 | 1 | 0 | 0 | [VOP 扩展能力和诊断不匹配](bend.md) |
+| ram | 377 | 377 | 0 | 0 | 0 | DIMM、片上 RAM、技术库仿真模型及互连，补齐 mold 后复测双板脚本 |
+| fp | 333 | 333 | 0 | 0 | 0 | 浮点、量化、DMA、向量操作、流式计算与指令缓存 |
+| board | 420 | 419 | 0 | 1 | 0 | 板级功能、BMC、可观测性和性能。下文说明预期失败 |
+| llm | 483 | 479 | 0 | 0 | 4 | 3 项没有可共享的键头，1 项没有关闭 RoPE 的层 |
+| stream | 715 | 683 | 0 | 0 | 32 | 自动解码测试限制代表组合，其他模型 20 项、单模型检查 8 项、分段程序 4 项 |
+| soft0 | 322 | 322 | 0 | 0 | 0 | 恢复 SIGINT 传递后复测两项 |
+| soft1 | 720 | 714 | 0 | 0 | 6 | LFM2 逐 token 处理提示词 4 项，小型 Gemma 4 无状态快照 2 项 |
+| soft2 | 401 | 400 | 0 | 0 | 1 | DDR 自测单独复测，macOS 专用脚本在 Linux 上跳过 |
+| soft3 | 561 | 561 | 0 | 0 | 0 | 含模型配置、预填充、服务批处理和状态恢复 |
+| **合计** | **4,738** | **4,691** | **1** | **1** | **45** | **错误 0，缺失 0** |
 
 在本机查看原始结果用 `python docs/study/regress.py --summary`。合并复测用 `python docs/study/regress.py --summary build/study/{reset-fixed,signals,retry-x2,retry-ddr}.xml`。各组的 XML 保留首跑记录。
+
+**45 项跳过**分为 32 项自动解码参数抽样、12 项模型或硬件配置不适用和 1 项 macOS 专属测试。没有因缺权重、仿真器、Bend、Lean 或浏览器而跳过。macOS 用例在 Linux 上另外做了[脚本行为检查](issues.md#macos-专用的工作树传送测试)。
+
+**预期失败**是 [test_attention_decode_at_roofline](../../tests/test_perf.py#L46-L62) 中项目原有的严格 xfail。6 个查询头、1 个 KV 头、维度 128、上下文 2,048 时，MCOLS 为 8，默认 4 条结果通路要两拍才能送走 6 行结果。保持输入不变，以下两次 RTL 测量的理论周期下界都是 4,208。默认宽度效率为 **45.96%**，8 路为 **62.64%**，原断言要求大于 60%。这是相对于模拟 DRAM 带宽上限的效率。单跑三个参数组合也得到两项通过、一项预期失败。测量命令如下。
+
+```bash
+source docs/study/env.sh
+python -m pytest --runslow -v -rxX --tb=short tests/test_perf.py::test_attention_decode_at_roofline
+PYTHONPATH=.:tests python - <<'PY'
+from test_perf import np, attn_args, design_config, profile, attention_decode
+cfg = design_config()
+for width in (cfg.MCOLS, None):
+    a, _ = attn_args(np.random.default_rng(1), Hq=6, Hkv=1, d=128, T=2048, cap=2048, block=128)
+    p = profile(attention_decode, cfg, uarch={"MXU_E": width} if width else None, **a)
+    print("MXU_E", width or "default", p.roofline())
+PY
+```
 
 ## C 模型的范围
 

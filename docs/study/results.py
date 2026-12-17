@@ -11,7 +11,11 @@ def read(path):
         if node in records:
             raise SystemExit(f"{path}: duplicate {node}")
         issue = next((c for c in case if c.tag in ("error", "failure", "skipped")), None)
-        records[node] = ("passed", "") if issue is None else (issue.tag, issue.get("message", ""))
+        if issue is None:
+            records[node] = ("passed", "")
+        else:
+            status = "xfailed" if issue.get("type") == "pytest.xfail" else issue.tag
+            records[node] = (status, issue.get("message", ""))
     return records
 
 
@@ -38,14 +42,14 @@ def summarize(out, groups, retries):
             if records[n][0] != result[0]:
                 print(path, n, records[n][0], "->", result[0])
             records[n] = result
-    columns = ("passed", "failure", "error", "skipped", "missing")
+    columns = ("passed", "failure", "error", "xfailed", "skipped", "missing")
     print("group", "selected", *columns)
     for group in [*groups, "total"]:
         counts = Counter(records.get(n, ("missing", ""))[0] for n in nodes
                          if group == "total" or expected[n] == group)
         print(group, sum(counts.values()), *(counts[k] for k in columns))
     for n, (status, detail) in records.items():
-        if status in ("failure", "error"):
+        if status in ("failure", "error", "xfailed"):
             print(status, n, detail[:120])
     for reason, count in Counter(d for s, d in records.values() if s == "skipped").most_common():
         print("skipped", count, reason)

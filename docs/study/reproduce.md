@@ -4,7 +4,7 @@
 
 ## 1. 环境和输入
 
-本机 Ubuntu 26.04.1 x86-64，i7-10700K，16 个逻辑 CPU，约 62 GiB 内存。Python 3.14.4，G++ 15.2，Make 4.4.1，Node 22.22.1，Tcl 8.6.17，Verilator 5.054。仅用 CPU 版 PyTorch。编译、检查点和波形会使用不少磁盘，先看 `df -h .`。若在原机继续，可直接从第 3 节开始。
+本机 Ubuntu 26.04.1 x86-64，i7-10700K，16 个逻辑 CPU，约 62 GiB 内存。Python 3.14.4，G++ 15.2，Make 4.4.1，Node 22.22.1，Tcl 8.6.17，Verilator 5.054。仅用 CPU 版 PyTorch。本次从准备环境到并行回归结束约 13 小时。收尾时 `build/` 占 187 GiB，其中 `build/verilator/` 约 142 GiB，另有 `models/` 约 3.6 GiB。不同测试参数有独立产物，保留可避免重编。先看 `df -h .`。若在原机继续，可直接从第 3 节开始。
 
 ```bash
 mkdir -p build/study
@@ -100,7 +100,7 @@ python docs/study/regress.py fp ram board llm stream
 
 ### 按用例核账
 
-运行 `python docs/study/regress.py --summary`。它将 `collect.log` 中的前端清单与各组 JUnit 报告逐项对应，按组列出通过、失败、错误、跳过和缺失，再列失败节点、跳过原因。组未写完 XML 时，全组暂计为缺失，实时进展看同名日志。存在缺失、失败、错误或节点归属不一致时返回非零。只在同一份源码、环境和输入的测试批次内比较，不要混用旧 XML。
+运行 `python docs/study/regress.py --summary`。它将 `collect.log` 中的前端清单与各组 JUnit 报告逐项对应，按组列出通过、失败、错误、预期失败、跳过和缺失，再列失败节点、跳过原因。组未写完 XML 时，全组暂计为缺失，实时进展看同名日志。存在缺失、失败、错误或节点归属不一致时返回非零。只在同一份源码、环境和输入的测试批次内比较，不要混用旧 XML。
 
 单独复测时为 pytest 指定新的 `--junitxml` 路径，将复测 XML 依次追加到 `--summary` 后。只接受原报告中存在的节点，打印状态变化后再按最后一次结果计数。不会自动纳入冒烟或其他历史运行。例如本机核对复位和信号修复时执行了 `python docs/study/regress.py --summary build/study/reset-fixed.xml build/study/signals.xml`。
 
